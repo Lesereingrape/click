@@ -1199,6 +1199,41 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+def _auto_envvar_command(**kwargs):
+    option = click.Option(
+        ["--port"], type=int, show_envvar=True, required=True, **kwargs
+    )
+    return click.Command(
+        "cli", context_settings={"auto_envvar_prefix": "MYAPP"}, params=[option]
+    )
+
+
+def test_missing_envvar_auto_prefix(runner, monkeypatch):
+    """The hint names the variable derived from ``auto_envvar_prefix``, the same
+    one the help page shows and that is really read.
+    """
+    monkeypatch.delenv("MYAPP_PORT", raising=False)
+    result = runner.invoke(_auto_envvar_command())
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port' (env var: 'MYAPP_PORT')." in result.output
+    assert (
+        "[env var: MYAPP_PORT; required]"
+        in runner.invoke(_auto_envvar_command(), ["--help"]).output
+    )
+
+
+def test_missing_envvar_auto_prefix_disabled(runner, monkeypatch):
+    """``allow_from_autoenv=False`` keeps the derived name out of both the hint and
+    the help page.
+    """
+    monkeypatch.delenv("MYAPP_PORT", raising=False)
+    cli = _auto_envvar_command(allow_from_autoenv=False)
+    result = runner.invoke(cli)
+    assert result.exit_code == 2
+    assert "Error: Missing option '--port'." in result.output
+    assert "env var" not in runner.invoke(cli, ["--help"]).output
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))

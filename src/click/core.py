@@ -3401,10 +3401,31 @@ class Option(Parameter):
             value = value()
         return value
 
+    def _envvar_names(self, ctx: Context | None) -> tuple[str, ...]:
+        """The names of the environment variables this option reads, including
+        the one derived from :attr:`Context.auto_envvar_prefix`.
+
+        :meta private:
+        """
+        if self.envvar:
+            if isinstance(self.envvar, str):
+                return (self.envvar,)
+            return tuple(str(var) for var in self.envvar)
+
+        if (
+            ctx is not None
+            and self.allow_from_autoenv
+            and ctx.auto_envvar_prefix is not None
+            and self.name
+        ):
+            return (f"{ctx.auto_envvar_prefix}_{self.name.upper()}",)
+
+        return ()
+
     def get_error_hint(self, ctx: Context | None) -> str:
         result = super().get_error_hint(ctx)
-        if self.show_envvar and self.envvar:
-            envvars = [self.envvar] if isinstance(self.envvar, str) else self.envvar
+        envvars = self._envvar_names(ctx) if self.show_envvar else ()
+        if envvars:
             # An environment variable is allowed to feature a space or a comma on all
             # platforms, hence the quotes around each.
             var_str = ", ".join(f"'{var}'" for var in envvars)
@@ -3600,20 +3621,10 @@ class Option(Parameter):
         extra: types.OptionHelpExtra = {}
 
         if self.show_envvar:
-            envvar = self.envvar
+            envvars = self._envvar_names(ctx)
 
-            if not envvar and (
-                self.allow_from_autoenv
-                and ctx.auto_envvar_prefix is not None
-                and self.name
-            ):
-                envvar = f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
-
-            if envvar:
-                if isinstance(envvar, str):
-                    extra["envvars"] = (envvar,)
-                else:
-                    extra["envvars"] = tuple(str(d) for d in envvar)
+            if envvars:
+                extra["envvars"] = envvars
 
         # Temporarily enable resilient parsing to avoid type casting
         # failing for the default. Might be possible to extend this to
